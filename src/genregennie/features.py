@@ -1,4 +1,4 @@
-"""Shared audio loading, validation, hashing, and feature extraction utilities."""
+"""Shared audio loading, validation, hashing, and single-STFT segment feature extraction."""
 
 from __future__ import annotations
 
@@ -11,10 +11,14 @@ import numpy as np
 
 from genregennie.config import (
     DURATION_SEC,
+    HOP_LENGTH,
     MIN_AUDIO_DURATION_SEC,
+    N_FFT,
     N_MFCC,
     N_SPECTRAL_CONTRAST_BANDS,
     SAMPLE_RATE,
+    SEGMENT_DURATION_SEC,
+    SEGMENT_HOP_SEC,
     get_feature_names,
 )
 
@@ -49,12 +53,9 @@ def compute_file_sha256(file_path: str | Path, chunk_size: int = 1024 * 1024) ->
 def load_audio(
     file_path: str | Path,
     sr: int = SAMPLE_RATE,
-    duration: float = DURATION_SEC,
+    duration: float | None = DURATION_SEC,
 ) -> tuple[np.ndarray, int]:
-    """Load mono audio resampled to ``sr`` and capped at ``duration`` seconds.
-
-    Raises ``AudioValidationError`` for missing, empty, corrupt, or too-short files.
-    """
+    """Load mono audio resampled to ``sr`` and optionally capped at ``duration`` seconds."""
     path = Path(file_path)
     if not path.is_file():
         raise AudioValidationError(f"Audio file not found: {path}")
@@ -89,78 +90,234 @@ def validate_signal(y: np.ndarray, sr: int) -> None:
         raise AudioValidationError("Audio signal is silent or near-silent.")
 
 
+def _align_frames(arr: np.ndarray, target_frames: int) -> np.ndarray:
+    if arr.shape[-1] == target_frames:
+        return arr
+    if arr.shape[-1] > target_frames:
+        return arr[..., :target_frames]
+    pad_width = [(0, 0)] * arr.ndim
+    pad_width[-1] = (0, target_frames - arr.shape[-1])
+    return np.pad(arr, pad_width, mode="edge")
+
+
+def _compute_frame_matrices(
+    y: np.ndarray,
+    sr: int,
+    n_mfcc: int = N_MFCC,
+    n_fft: int = N_FFT,
+    hop_length: int = HOP_LENGTH,
+) -> dict[str, np.ndarray]:
+    """Compute STFT, spectrogram-HPSS, MFCC+deltas, spectral, chroma, and onset matrices once."""
+    librosa = _require_librosa()
+    y = np.asarray(y, dtype=np.float32)
+
+    S = np.abs(librosa.stft(y, n_fft=n_fft, hop_length=hop_length))
+    S_pow = S**2
+    n_frames = S.shape[1]
+
+    mel = librosa.feature.melspectrogram(S=S_pow, sr=sr, hop_length=hop_length, n_mels=128)
+    mel_db = librosa.power_to_db(mel, ref=np.max)
+    mfcc = librosa.feature.mfcc(S=mel_db, sr=sr, n_mfcc=n_mfcc)
+
+    if n_frames >= 3:
+        delta_width = min(9, n_frames if n_frames % 2 == 1 else n_frames - 1)
+        mfcc_delta = librosa.feature.delta(mfcc, width=delta_width)
+        mfcc_delta2 = librosa.feature.delta(mfcc, order=2, width=delta_width)
+    else:
+        mfcc_delta = np.zeros_like(mfcc)
+        mfcc_delta2 = np.zeros_like(mfcc)
+
+    # Fast spectrogram-domain HPSS (n_fft=1024, kernel_size=17) aligned to n_frames.
+    S_hpss = np.abs(librosa.stft(y, n_fft=1024, hop_length=hop_length))
+    H_spec, P_spec = librosa.decompose.hpss(S_hpss, kernel_size=17, margin=1.0)
+    rms_harm = _align_frames(librosa.feature.rms(S=H_spec, frame_length=1024), n_frames)
+    rms_perc = _align_frames(librosa.feature.rms(S=P_spec, frame_length=1024), n_frames)
+
+    onset_env = _align_frames(
+        librosa.onset.onset_strength(S=mel_db, sr=sr, hop_length=hop_length)[np.newaxis, :],
+        n_frames,
+    )
+
+    return {
+        "mfcc": mfcc,
+        "mfcc_delta": mfcc_delta,
+        "mfcc_delta2": mfcc_delta2,
+        "spectral_centroid": librosa.feature.spectral_centroid(S=S, sr=sr),
+        "spectral_bandwidth": librosa.feature.spectral_bandwidth(S=S, sr=sr),
+        "spectral_rolloff": librosa.feature.spectral_rolloff(S=S, sr=sr),
+        "spectral_flatness": librosa.feature.spectral_flatness(S=S),
+        "spectral_contrast": librosa.feature.spectral_contrast(
+            S=S, sr=sr, n_bands=N_SPECTRAL_CONTRAST_BANDS - 1
+        ),
+        "zcr": _align_frames(
+            librosa.feature.zero_crossing_rate(y=y, hop_length=hop_length), n_frames
+        ),
+        "rms": librosa.feature.rms(S=S, frame_length=n_fft),
+        "chroma": librosa.feature.chroma_stft(S=S_pow, sr=sr),
+        "rms_harm": rms_harm,
+        "rms_perc": rms_perc,
+        "onset_env": onset_env,
+        "n_frames": np.array([n_frames], dtype=np.int64),
+    }
+
+
+def _summarize_slice(
+    matrices: dict[str, np.ndarray],
+    start_frame: int,
+    end_frame: int,
+    sr: int,
+    hop_length: int,
+    n_mfcc: int,
+    expected_names: list[str],
+) -> dict[str, float]:
+    librosa = _require_librosa()
+    sl = slice(start_frame, end_frame)
+    features: dict[str, float] = {}
+
+    for prefix, mat_key in (
+        ("mfcc", "mfcc"),
+        ("mfcc_delta", "mfcc_delta"),
+        ("mfcc_delta2", "mfcc_delta2"),
+    ):
+        mat = matrices[mat_key][:, sl]
+        for idx in range(n_mfcc):
+            coeff = mat[idx]
+            features[f"{prefix}_{idx + 1}_mean"] = float(np.mean(coeff))
+            features[f"{prefix}_{idx + 1}_std"] = float(np.std(coeff))
+
+    for name in (
+        "spectral_centroid",
+        "spectral_bandwidth",
+        "spectral_rolloff",
+        "spectral_flatness",
+    ):
+        vals = matrices[name][:, sl]
+        features[f"{name}_mean"] = float(np.mean(vals))
+        features[f"{name}_std"] = float(np.std(vals))
+
+    contrast = matrices["spectral_contrast"][:, sl]
+    for idx in range(contrast.shape[0]):
+        vals = contrast[idx]
+        features[f"spectral_contrast_{idx + 1}_mean"] = float(np.mean(vals))
+        features[f"spectral_contrast_{idx + 1}_std"] = float(np.std(vals))
+
+    zcr = matrices["zcr"][:, sl]
+    features["zcr_mean"] = float(np.mean(zcr))
+    features["zcr_std"] = float(np.std(zcr))
+
+    rms = matrices["rms"][:, sl]
+    features["rms_mean"] = float(np.mean(rms))
+    features["rms_std"] = float(np.std(rms))
+
+    chroma = matrices["chroma"][:, sl]
+    features["chroma_stft_mean"] = float(np.mean(chroma))
+    features["chroma_stft_std"] = float(np.std(chroma))
+    chroma_spread = np.std(chroma, axis=0)
+    features["chroma_spread_mean"] = float(np.mean(chroma_spread))
+    features["chroma_spread_std"] = float(np.std(chroma_spread))
+
+    rms_h = matrices["rms_harm"][:, sl]
+    rms_p = matrices["rms_perc"][:, sl]
+    features["harmonic_rms_mean"] = float(np.mean(rms_h))
+    features["harmonic_rms_std"] = float(np.std(rms_h))
+    features["percussive_rms_mean"] = float(np.mean(rms_p))
+    features["percussive_rms_std"] = float(np.std(rms_p))
+    h_mean = features["harmonic_rms_mean"]
+    p_mean = features["percussive_rms_mean"]
+    features["percussive_ratio_mean"] = float(p_mean / (h_mean + p_mean + 1e-8))
+
+    onset_seg = matrices["onset_env"][0, sl]
+    features["onset_strength_mean"] = float(np.mean(onset_seg))
+    features["onset_strength_std"] = float(np.std(onset_seg))
+
+    if onset_seg.size >= 8:
+        tempo_raw, _ = librosa.beat.beat_track(
+            onset_envelope=onset_seg, sr=sr, hop_length=hop_length
+        )
+        tempo_arr = np.atleast_1d(tempo_raw)
+        tempo_val = float(tempo_arr[0]) if tempo_arr.size else 0.0
+    else:
+        tempo_val = 0.0
+    features["tempo_bpm"] = tempo_val if np.isfinite(tempo_val) else 0.0
+
+    for key in expected_names:
+        val = features.get(key)
+        if val is None or not np.isfinite(val):
+            raise AudioValidationError(f"Extracted invalid feature '{key}' ({val}).")
+
+    return {name: features[name] for name in expected_names}
+
+
+def extract_segments_from_signal(
+    y: np.ndarray,
+    sr: int = SAMPLE_RATE,
+    n_mfcc: int = N_MFCC,
+    segment_duration: float = SEGMENT_DURATION_SEC,
+    segment_hop: float = SEGMENT_HOP_SEC,
+) -> list[dict[str, float]]:
+    """Extract frame-sliced ``genregennie_v2`` feature dicts for segments of a waveform."""
+    validate_signal(y, sr)
+    matrices = _compute_frame_matrices(y, sr=sr, n_mfcc=n_mfcc)
+    n_frames = int(matrices["n_frames"][0])
+    total_duration = y.size / float(sr)
+    expected_names = get_feature_names(n_mfcc=n_mfcc)
+
+    win_frames = max(1, int(round(segment_duration * sr / HOP_LENGTH)))
+    hop_frames = max(1, int(round(segment_hop * sr / HOP_LENGTH)))
+
+    ranges: list[tuple[int, int]] = []
+    if n_frames <= win_frames:
+        ranges.append((0, n_frames))
+    else:
+        for start in range(0, n_frames - win_frames + 1, hop_frames):
+            ranges.append((start, start + win_frames))
+        # Include trailing remainder if it's at least 60% of a segment window.
+        if ranges and (n_frames - ranges[-1][1]) >= int(0.6 * win_frames):
+            ranges.append((n_frames - win_frames, n_frames))
+
+    segments: list[dict[str, float]] = []
+    for idx, (s_fr, e_fr) in enumerate(ranges):
+        feats = _summarize_slice(
+            matrices,
+            start_frame=s_fr,
+            end_frame=e_fr,
+            sr=sr,
+            hop_length=HOP_LENGTH,
+            n_mfcc=n_mfcc,
+            expected_names=expected_names,
+        )
+        start_sec = round(min(s_fr * HOP_LENGTH / float(sr), total_duration), 2)
+        end_sec = round(min(e_fr * HOP_LENGTH / float(sr), total_duration), 2)
+        row: dict[str, float] = {
+            "segment_idx": float(idx),
+            "start_sec": start_sec,
+            "end_sec": max(end_sec, round(start_sec + 0.1, 2)),
+        }
+        row.update(feats)
+        segments.append(row)
+
+    return segments
+
+
 def extract_features_from_signal(
     y: np.ndarray,
     sr: int = SAMPLE_RATE,
     n_mfcc: int = N_MFCC,
 ) -> dict[str, float]:
-    """Extract the ``genregennie_v1`` feature dictionary from a mono waveform."""
+    """Extract a single aggregated ``genregennie_v2`` feature dict for a waveform."""
     validate_signal(y, sr)
-    librosa = _require_librosa()
-
-    y = np.asarray(y, dtype=np.float32)
-    features: dict[str, float] = {}
-
-    mfcc = librosa.feature.mfcc(y=y, sr=sr, n_mfcc=n_mfcc)
-    for idx in range(n_mfcc):
-        coeff = mfcc[idx]
-        features[f"mfcc_{idx + 1}_mean"] = float(np.mean(coeff))
-        features[f"mfcc_{idx + 1}_std"] = float(np.std(coeff))
-
-    # Delta MFCCs require an odd window width <= number of frames.
-    n_frames = mfcc.shape[1]
-    if n_frames >= 3:
-        delta_width = min(9, n_frames if n_frames % 2 == 1 else n_frames - 1)
-        mfcc_delta = librosa.feature.delta(mfcc, width=delta_width)
-    else:
-        mfcc_delta = np.zeros_like(mfcc)
-    for idx in range(n_mfcc):
-        d_coeff = mfcc_delta[idx]
-        features[f"mfcc_delta_{idx + 1}_mean"] = float(np.mean(d_coeff))
-        features[f"mfcc_delta_{idx + 1}_std"] = float(np.std(d_coeff))
-
-    spectral_specs = {
-        "spectral_centroid": librosa.feature.spectral_centroid(y=y, sr=sr),
-        "spectral_bandwidth": librosa.feature.spectral_bandwidth(y=y, sr=sr),
-        "spectral_rolloff": librosa.feature.spectral_rolloff(y=y, sr=sr),
-        "spectral_flatness": librosa.feature.spectral_flatness(y=y),
-    }
-    for name, values in spectral_specs.items():
-        features[f"{name}_mean"] = float(np.mean(values))
-        features[f"{name}_std"] = float(np.std(values))
-
-    contrast = librosa.feature.spectral_contrast(y=y, sr=sr, n_bands=N_SPECTRAL_CONTRAST_BANDS - 1)
-    for idx in range(contrast.shape[0]):
-        features[f"spectral_contrast_{idx + 1}_mean"] = float(np.mean(contrast[idx]))
-
-    zcr = librosa.feature.zero_crossing_rate(y=y)
-    features["zcr_mean"] = float(np.mean(zcr))
-    features["zcr_std"] = float(np.std(zcr))
-
-    rms = librosa.feature.rms(y=y)
-    features["rms_mean"] = float(np.mean(rms))
-    features["rms_std"] = float(np.std(rms))
-
-    chroma = librosa.feature.chroma_stft(y=y, sr=sr)
-    features["chroma_stft_mean"] = float(np.mean(chroma))
-    features["chroma_stft_std"] = float(np.std(chroma))
-
-    tempo_raw, _ = librosa.beat.beat_track(y=y, sr=sr)
-    tempo_arr = np.atleast_1d(tempo_raw)
-    tempo_val = float(tempo_arr[0]) if tempo_arr.size else 0.0
-    features["tempo_bpm"] = tempo_val if np.isfinite(tempo_val) else 0.0
-
-    expected = get_feature_names(n_mfcc=n_mfcc)
-    if set(features.keys()) != set(expected):
-        missing = sorted(set(expected) - set(features.keys()))
-        extra = sorted(set(features.keys()) - set(expected))
-        raise RuntimeError(f"Feature schema mismatch (missing={missing}, extra={extra})")
-
-    for key, val in features.items():
-        if not np.isfinite(val):
-            raise AudioValidationError(f"Extracted non-finite feature '{key}' ({val}).")
-
-    return {name: features[name] for name in expected}
+    matrices = _compute_frame_matrices(y, sr=sr, n_mfcc=n_mfcc)
+    n_frames = int(matrices["n_frames"][0])
+    expected_names = get_feature_names(n_mfcc=n_mfcc)
+    return _summarize_slice(
+        matrices,
+        start_frame=0,
+        end_frame=n_frames,
+        sr=sr,
+        hop_length=HOP_LENGTH,
+        n_mfcc=n_mfcc,
+        expected_names=expected_names,
+    )
 
 
 def extract_features(
@@ -168,9 +325,47 @@ def extract_features(
     sr: int = SAMPLE_RATE,
     duration: float = DURATION_SEC,
 ) -> dict[str, float]:
-    """Load an audio file and extract the ``genregennie_v1`` feature dictionary."""
+    """Load an audio file and return its aggregated ``genregennie_v2`` feature dictionary."""
     y, loaded_sr = load_audio(file_path, sr=sr, duration=duration)
     return extract_features_from_signal(y, sr=loaded_sr)
+
+
+def extract_track_segments(
+    file_path: str | Path,
+    sr: int = SAMPLE_RATE,
+    duration: float | None = DURATION_SEC,
+    segment_duration: float = SEGMENT_DURATION_SEC,
+    segment_hop: float = SEGMENT_HOP_SEC,
+) -> list[dict[str, float]]:
+    """Load an audio file and return segment-level ``genregennie_v2`` feature dicts."""
+    y, loaded_sr = load_audio(file_path, sr=sr, duration=duration)
+    return extract_segments_from_signal(
+        y,
+        sr=loaded_sr,
+        segment_duration=segment_duration,
+        segment_hop=segment_hop,
+    )
+
+
+def summarize_audio_traits(segment_dicts: list[dict[str, float]]) -> dict[str, float]:
+    """Compute track-level human-readable acoustic summary traits from segment dicts."""
+    if not segment_dicts:
+        return {}
+    keys = (
+        "rms_mean",
+        "spectral_centroid_mean",
+        "percussive_ratio_mean",
+        "spectral_contrast_4_mean",
+        "zcr_mean",
+        "onset_strength_mean",
+        "tempo_bpm",
+    )
+    summary: dict[str, float] = {}
+    for key in keys:
+        vals = [float(seg[key]) for seg in segment_dicts if key in seg and np.isfinite(seg[key])]
+        if vals:
+            summary[key] = float(np.median(vals) if key == "tempo_bpm" else np.mean(vals))
+    return summary
 
 
 def features_to_vector(
@@ -183,3 +378,18 @@ def features_to_vector(
     if missing:
         raise ValueError(f"Missing required features: {missing}")
     return np.array([[float(features[name]) for name in names]], dtype=np.float64)
+
+
+def segments_to_matrix(
+    segments: list[dict[str, float]],
+    feature_names: list[str] | None = None,
+) -> np.ndarray:
+    """Convert a list of segment dicts into a 2D float64 matrix ``(n_segments, n_features)``."""
+    names = feature_names if feature_names is not None else get_feature_names()
+    rows = []
+    for seg in segments:
+        missing = [name for name in names if name not in seg]
+        if missing:
+            raise ValueError(f"Segment missing required features: {missing}")
+        rows.append([float(seg[name]) for name in names])
+    return np.asarray(rows, dtype=np.float64)

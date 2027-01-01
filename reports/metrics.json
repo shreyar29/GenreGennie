@@ -1,111 +1,176 @@
 {
-  "schema_version": 1,
-  "trained_at": "2027-01-01T15:09:16.409998+00:00",
-  "feature_set": "genregennie_v1",
-  "n_features": 102,
+  "schema_version": 2,
+  "trained_at": "2027-01-01T15:46:46.053162+00:00",
+  "feature_set": "genregennie_v2",
+  "n_features": 158,
+  "cv_strategy": "StratifiedGroupKFold",
   "cv_folds": 5,
   "random_state": 42,
-  "best_model": "svc_rbf",
-  "oof_accuracy": 0.7750511247443763,
-  "oof_macro_f1": 0.7748572004386203,
+  "segment_duration_sec": 3.0,
+  "segment_hop_sec": 3.0,
+  "best_model": "ensemble_soft_vote",
+  "oof_accuracy": 0.8670756646216768,
+  "oof_macro_f1": 0.8667601203606765,
+  "oof_top2_accuracy": 0.943762781186094,
+  "oof_top3_accuracy": 0.9703476482617587,
+  "oof_log_loss": 0.5399033651814313,
+  "oof_segment_accuracy": 0.7972392638036809,
+  "v1_baseline": {
+    "accuracy": 0.775051,
+    "macro_f1": 0.774857
+  },
   "benchmark": {
     "random_forest": {
-      "cv_accuracy_mean": 0.7413029827315543,
-      "cv_accuracy_std": 0.01680031308214253,
-      "cv_f1_macro_mean": 0.7407885655981227,
-      "cv_f1_macro_std": 0.017072169334589576
+      "cv_track_accuracy_mean": 0.7883359497645211,
+      "cv_track_accuracy_std": 0.013709524196911719,
+      "cv_track_f1_macro_mean": 0.7850419520189014,
+      "cv_track_f1_macro_std": 0.01462188430013545,
+      "oof_track_accuracy": 0.7883435582822086,
+      "oof_track_macro_f1": 0.7858042595064373,
+      "oof_track_top2_accuracy": 0.911042944785276,
+      "oof_track_top3_accuracy": 0.9611451942740287,
+      "oof_track_log_loss": 0.9048264090245521,
+      "oof_segment_accuracy": 0.7314928425357873,
+      "oof_segment_macro_f1": 0.7298025637408558
     },
     "extra_trees": {
-      "cv_accuracy_mean": 0.7525327053898483,
-      "cv_accuracy_std": 0.02454371108578923,
-      "cv_f1_macro_mean": 0.7477043866623779,
-      "cv_f1_macro_std": 0.024635877606627568
+      "cv_track_accuracy_mean": 0.7924542124542124,
+      "cv_track_accuracy_std": 0.018230819390417492,
+      "cv_track_f1_macro_mean": 0.7885468752111033,
+      "cv_track_f1_macro_std": 0.017374131068143634,
+      "oof_track_accuracy": 0.7924335378323109,
+      "oof_track_macro_f1": 0.7888361204859742,
+      "oof_track_top2_accuracy": 0.9079754601226994,
+      "oof_track_top3_accuracy": 0.9539877300613497,
+      "oof_track_log_loss": 0.9467846724472471,
+      "oof_segment_accuracy": 0.7403885480572597,
+      "oof_segment_macro_f1": 0.7375740553575008
     },
     "svc_rbf": {
-      "cv_accuracy_mean": 0.7750811093668236,
-      "cv_accuracy_std": 0.023074577069031824,
-      "cv_f1_macro_mean": 0.7744645647518245,
-      "cv_f1_macro_std": 0.021486090954314703
+      "cv_track_accuracy_mean": 0.8527629513343798,
+      "cv_track_accuracy_std": 0.007462428699649395,
+      "cv_track_f1_macro_mean": 0.8523243186108852,
+      "cv_track_f1_macro_std": 0.007906564801401865,
+      "oof_track_accuracy": 0.852760736196319,
+      "oof_track_macro_f1": 0.8528884312140672,
+      "oof_track_top2_accuracy": 0.943762781186094,
+      "oof_track_top3_accuracy": 0.9693251533742331,
+      "oof_track_log_loss": 0.48330013881942135,
+      "oof_segment_accuracy": 0.7822085889570553,
+      "oof_segment_macro_f1": 0.7828510631475816
+    },
+    "mlp_neural_net": {
+      "cv_track_accuracy_mean": 0.8517373103087389,
+      "cv_track_accuracy_std": 0.010257926606476378,
+      "cv_track_f1_macro_mean": 0.850117019655493,
+      "cv_track_f1_macro_std": 0.011309568468839511,
+      "oof_track_accuracy": 0.8517382413087935,
+      "oof_track_macro_f1": 0.8515025135551209,
+      "oof_track_top2_accuracy": 0.934560327198364,
+      "oof_track_top3_accuracy": 0.967280163599182,
+      "oof_track_log_loss": 0.5076741947763715,
+      "oof_segment_accuracy": 0.7743353783231084,
+      "oof_segment_macro_f1": 0.7740715294462488
     },
     "hist_gradient_boosting": {
-      "cv_accuracy_mean": 0.7545839874411303,
-      "cv_accuracy_std": 0.018256019197452802,
-      "cv_f1_macro_mean": 0.754151156390291,
-      "cv_f1_macro_std": 0.016216326957621246
+      "cv_track_accuracy_mean": 0.8476399790685504,
+      "cv_track_accuracy_std": 0.020872742107807447,
+      "cv_track_f1_macro_mean": 0.8464593051075475,
+      "cv_track_f1_macro_std": 0.020633887246049684,
+      "oof_track_accuracy": 0.8476482617586912,
+      "oof_track_macro_f1": 0.8476647055425461,
+      "oof_track_top2_accuracy": 0.934560327198364,
+      "oof_track_top3_accuracy": 0.9611451942740287,
+      "oof_track_log_loss": 0.48729116590459354,
+      "oof_segment_accuracy": 0.7804703476482617,
+      "oof_segment_macro_f1": 0.7804960680668934
+    },
+    "ensemble_soft_vote": {
+      "cv_track_accuracy_mean": 0.8670591313448457,
+      "cv_track_accuracy_std": 0.013498452250419556,
+      "cv_track_f1_macro_mean": 0.8659312448326091,
+      "cv_track_f1_macro_std": 0.014463899688004305,
+      "oof_track_accuracy": 0.8670756646216768,
+      "oof_track_macro_f1": 0.8667601203606765,
+      "oof_track_top2_accuracy": 0.943762781186094,
+      "oof_track_top3_accuracy": 0.9703476482617587,
+      "oof_track_log_loss": 0.5399033651814313,
+      "oof_segment_accuracy": 0.7972392638036809,
+      "oof_segment_macro_f1": 0.7973323081685593
     }
   },
   "classification_report": {
     "blues": {
-      "precision": 0.7731958762886598,
-      "recall": 0.7978723404255319,
-      "f1-score": 0.7853403141361257,
+      "precision": 0.8631578947368421,
+      "recall": 0.8723404255319149,
+      "f1-score": 0.8677248677248677,
       "support": 94.0
     },
     "classical": {
-      "precision": 0.9142857142857143,
-      "recall": 0.96,
-      "f1-score": 0.9365853658536586,
+      "precision": 0.9433962264150944,
+      "recall": 1.0,
+      "f1-score": 0.970873786407767,
       "support": 100.0
     },
     "country": {
-      "precision": 0.7878787878787878,
-      "recall": 0.78,
-      "f1-score": 0.7839195979899497,
+      "precision": 0.8240740740740741,
+      "recall": 0.89,
+      "f1-score": 0.8557692307692307,
       "support": 100.0
     },
     "disco": {
-      "precision": 0.6601941747572816,
-      "recall": 0.6868686868686869,
-      "f1-score": 0.6732673267326733,
+      "precision": 0.8144329896907216,
+      "recall": 0.797979797979798,
+      "f1-score": 0.8061224489795918,
       "support": 99.0
     },
     "hiphop": {
-      "precision": 0.7938144329896907,
-      "recall": 0.7857142857142857,
-      "f1-score": 0.7897435897435897,
+      "precision": 0.8804347826086957,
+      "recall": 0.826530612244898,
+      "f1-score": 0.8526315789473684,
       "support": 98.0
     },
     "jazz": {
-      "precision": 0.8235294117647058,
-      "recall": 0.8484848484848485,
-      "f1-score": 0.835820895522388,
+      "precision": 0.9019607843137255,
+      "recall": 0.9292929292929293,
+      "f1-score": 0.9154228855721394,
       "support": 99.0
     },
     "metal": {
-      "precision": 0.8913043478260869,
-      "recall": 0.8913043478260869,
-      "f1-score": 0.8913043478260869,
+      "precision": 0.9347826086956522,
+      "recall": 0.9347826086956522,
+      "f1-score": 0.9347826086956522,
       "support": 92.0
     },
     "pop": {
-      "precision": 0.7916666666666666,
-      "recall": 0.7755102040816326,
-      "f1-score": 0.7835051546391752,
+      "precision": 0.865979381443299,
+      "recall": 0.8571428571428571,
+      "f1-score": 0.8615384615384616,
       "support": 98.0
     },
     "reggae": {
-      "precision": 0.7111111111111111,
-      "recall": 0.6464646464646465,
-      "f1-score": 0.6772486772486772,
+      "precision": 0.8586956521739131,
+      "recall": 0.797979797979798,
+      "f1-score": 0.8272251308900523,
       "support": 99.0
     },
     "rock": {
-      "precision": 0.5979381443298969,
-      "recall": 0.5858585858585859,
-      "f1-score": 0.5918367346938775,
+      "precision": 0.7835051546391752,
+      "recall": 0.7676767676767676,
+      "f1-score": 0.7755102040816326,
       "support": 99.0
     },
-    "accuracy": 0.7750511247443763,
+    "accuracy": 0.8670756646216768,
     "macro avg": {
-      "precision": 0.7744918667898602,
-      "recall": 0.7758077945724304,
-      "f1-score": 0.7748572004386203,
+      "precision": 0.8670419548791193,
+      "recall": 0.8673725796544616,
+      "f1-score": 0.8667601203606765,
       "support": 978.0
     },
     "weighted avg": {
-      "precision": 0.7737817195380816,
-      "recall": 0.7750511247443763,
-      "f1-score": 0.7741207082292756,
+      "precision": 0.8665984905237336,
+      "recall": 0.8670756646216768,
+      "f1-score": 0.8663833226321749,
       "support": 978.0
     }
   },
@@ -123,17 +188,171 @@
   ],
   "dataset_audit": {
     "source": "data\\Data\\genres_original",
-    "total_rows_seen": 993,
-    "failed_files": [
+    "total_tracks_seen": 993,
+    "total_segments_seen": 9930,
+    "failed_files": [],
+    "exact_duplicate_tracks_removed": 13,
+    "conflicting_label_tracks_removed": 2,
+    "duplicate_pairs": [
       {
-        "file": "jazz/jazz.00054.wav",
-        "error": "Failed to decode audio file 'jazz.00054.wav': Error opening 'data\\\\Data\\\\genres_original\\\\jazz\\\\jazz.00054.wav': Format not recognised."
+        "reason": "sha256",
+        "type": "exact",
+        "files": [
+          "disco/disco.00098.wav",
+          "disco/disco.00099.wav"
+        ],
+        "labels": [
+          "disco"
+        ]
+      },
+      {
+        "reason": "sha256",
+        "type": "exact",
+        "files": [
+          "hiphop/hiphop.00039.wav",
+          "hiphop/hiphop.00045.wav"
+        ],
+        "labels": [
+          "hiphop"
+        ]
+      },
+      {
+        "reason": "sha256",
+        "type": "exact",
+        "files": [
+          "hiphop/hiphop.00076.wav",
+          "hiphop/hiphop.00078.wav"
+        ],
+        "labels": [
+          "hiphop"
+        ]
+      },
+      {
+        "reason": "sha256",
+        "type": "exact",
+        "files": [
+          "metal/metal.00034.wav",
+          "metal/metal.00094.wav"
+        ],
+        "labels": [
+          "metal"
+        ]
+      },
+      {
+        "reason": "sha256",
+        "type": "exact",
+        "files": [
+          "metal/metal.00040.wav",
+          "metal/metal.00061.wav"
+        ],
+        "labels": [
+          "metal"
+        ]
+      },
+      {
+        "reason": "sha256",
+        "type": "exact",
+        "files": [
+          "metal/metal.00041.wav",
+          "metal/metal.00062.wav"
+        ],
+        "labels": [
+          "metal"
+        ]
+      },
+      {
+        "reason": "sha256",
+        "type": "exact",
+        "files": [
+          "metal/metal.00042.wav",
+          "metal/metal.00063.wav"
+        ],
+        "labels": [
+          "metal"
+        ]
+      },
+      {
+        "reason": "sha256",
+        "type": "exact",
+        "files": [
+          "metal/metal.00043.wav",
+          "metal/metal.00064.wav"
+        ],
+        "labels": [
+          "metal"
+        ]
+      },
+      {
+        "reason": "sha256",
+        "type": "exact",
+        "files": [
+          "metal/metal.00044.wav",
+          "metal/metal.00065.wav"
+        ],
+        "labels": [
+          "metal"
+        ]
+      },
+      {
+        "reason": "sha256",
+        "type": "exact",
+        "files": [
+          "metal/metal.00045.wav",
+          "metal/metal.00066.wav"
+        ],
+        "labels": [
+          "metal"
+        ]
+      },
+      {
+        "reason": "sha256",
+        "type": "conflict",
+        "files": [
+          "metal/metal.00058.wav",
+          "rock/rock.00016.wav"
+        ],
+        "labels": [
+          "metal",
+          "rock"
+        ]
+      },
+      {
+        "reason": "sha256",
+        "type": "exact",
+        "files": [
+          "pop/pop.00054.wav",
+          "pop/pop.00060.wav"
+        ],
+        "labels": [
+          "pop"
+        ]
+      },
+      {
+        "reason": "sha256",
+        "type": "exact",
+        "files": [
+          "pop/pop.00067.wav",
+          "pop/pop.00071.wav"
+        ],
+        "labels": [
+          "pop"
+        ]
+      },
+      {
+        "reason": "sha256",
+        "type": "exact",
+        "files": [
+          "reggae/reggae.00081.wav",
+          "reggae/reggae.00082.wav"
+        ],
+        "labels": [
+          "reggae"
+        ]
       }
     ],
-    "exact_duplicates_removed": 13,
-    "conflicting_label_rows_removed": 2,
-    "final_rows": 978,
-    "class_counts": {
+    "final_tracks": 978,
+    "final_segments": 9780,
+    "class_track_counts": {
       "blues": 94,
       "classical": 100,
       "country": 100,

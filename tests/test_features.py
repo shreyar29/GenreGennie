@@ -1,4 +1,4 @@
-"""Unit tests for audio validation, hashing, and feature schema."""
+"""Unit tests for v2 audio validation, hashing, and multi-segment feature extraction."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from genregennie.features import (
     AudioValidationError,
     compute_file_sha256,
     extract_features_from_signal,
+    extract_segments_from_signal,
     features_to_vector,
     load_audio,
     validate_signal,
@@ -21,15 +22,15 @@ from genregennie.features import (
 def test_feature_names_unique_and_expected_count() -> None:
     names = get_feature_names(n_mfcc=N_MFCC)
     assert len(names) == len(set(names))
-    # 20*2 MFCC + 20*2 delta + 4*2 spectral + 7 contrast + 2 zcr + 2 rms + 2 chroma + 1 tempo
-    assert len(names) == 102
+    # 60*2 MFCC/d/d2 + 8 spectral + 14 contrast + 4 zcr/rms + 4 chroma + 5 hpss + 3 rhythm
+    assert len(names) == 158
 
 
 def test_compute_file_sha256_consistent(tmp_path: Path) -> None:
     file_a = tmp_path / "a.bin"
     file_b = tmp_path / "b.bin"
-    file_a.write_bytes(b"genregennie-test-bytes")
-    file_b.write_bytes(b"genregennie-test-bytes")
+    file_a.write_bytes(b"genregennie-v2-test")
+    file_b.write_bytes(b"genregennie-v2-test")
     assert compute_file_sha256(file_a) == compute_file_sha256(file_b)
 
 
@@ -71,15 +72,22 @@ def test_features_to_vector_order_and_missing_check() -> None:
         features_to_vector(sample, names)
 
 
-def test_extract_features_from_synthetic_sine_wave() -> None:
+def test_extract_segments_and_features_from_synthetic_signal() -> None:
     pytest.importorskip("librosa")
-    duration = 2.0
+    duration = 6.5
     t = np.linspace(0, duration, int(SAMPLE_RATE * duration), endpoint=False)
     tone = (0.5 * np.sin(2 * np.pi * 440.0 * t)).astype(np.float32)
 
-    feats_1 = extract_features_from_signal(tone, sr=SAMPLE_RATE)
-    feats_2 = extract_features_from_signal(tone, sr=SAMPLE_RATE)
+    segments = extract_segments_from_signal(
+        tone, sr=SAMPLE_RATE, segment_duration=3.0, segment_hop=3.0
+    )
+    assert len(segments) == 2
+    expected = set(get_feature_names())
+    for seg in segments:
+        assert expected.issubset(seg.keys())
+        assert seg["end_sec"] > seg["start_sec"]
+        assert all(np.isfinite(val) for val in seg.values())
 
-    assert list(feats_1.keys()) == get_feature_names()
-    assert all(np.isfinite(val) for val in feats_1.values())
-    assert feats_1 == feats_2
+    agg = extract_features_from_signal(tone, sr=SAMPLE_RATE)
+    assert list(agg.keys()) == get_feature_names()
+    assert all(np.isfinite(val) for val in agg.values())

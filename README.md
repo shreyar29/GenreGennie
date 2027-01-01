@@ -1,72 +1,79 @@
-# 🎵 GenreGennie
+# 🎧 GenreGennie v2 — Audio Genre Intelligence Studio
 
-**End-to-end music genre classification pipeline** built with acoustic feature engineering (`librosa`), leakage-free cross-validation benchmarking (`scikit-learn`), a CLI inference tool, and an interactive **Streamlit** web application.
+**Production-ready, end-to-end music genre classification system** powered by single-STFT multi-segment acoustic feature extraction (`librosa`), strictly leakage-free **`StratifiedGroupKFold`** benchmarking (`scikit-learn`), a soft-voting ensemble (`SVC + MLP + ExtraTrees`), a JSON-capable CLI, and a dark-studio **Streamlit** web application.
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![scikit-learn](https://img.shields.io/badge/scikit--learn-1.5%2B-F7931E?logo=scikitlearn&logoColor=white)
-![Streamlit](https://img.shields.io/badge/Streamlit-App-FF4B4B?logo=streamlit&logoColor=white)
+![Streamlit](https://img.shields.io/badge/Streamlit-Dark%20Studio%20UI-6366F1?logo=streamlit&logoColor=white)
+![Accuracy](https://img.shields.io/badge/Track%20OOF%20Acc-86.7%25-10B981)
+![Top--3](https://img.shields.io/badge/Top--3%20Acc-97.0%25-22D3EE)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
 ---
 
-## Highlights
+## Key Upgrades in v2
 
-- **Shared, versioned feature extraction (`genregennie_v1`)** — 102 acoustic features per track (20 MFCC mean/std, 20 delta MFCC mean/std, spectral centroid/bandwidth/rolloff/flatness, 7-band spectral contrast, ZCR, RMS energy, chroma summary, and tempo BPM) shared identically between training and inference.
-- **Automated dataset auditing & leakage prevention** — computes SHA-256 hashes and feature-vector signatures to collapse exact duplicates, drops conflicting-label duplicate pairs (e.g., GTZAN's `metal.00058.wav` / `rock.00016.wav`), and logs corrupt files instead of silently swallowing errors.
-- **Rigorous model benchmarking** — compares Random Forest, Extra Trees, RBF-kernel SVC (with `StandardScaler`), and HistGradientBoosting via **5-fold Stratified Cross-Validation**, reporting out-of-fold accuracy, Macro-F1, per-class metrics, and confusion matrices.
-- **Versioned model bundles** — saves pipeline, feature schema, audio configuration, library versions, and metrics together (`models/genre_classifier.joblib`) with strict schema checks at inference time.
-- **Production-ready CLI & Streamlit UI** — batch CLI predictions with `--json` output and non-zero exit codes on errors, plus an interactive web app with safe temp-file cleanup, probability distribution charts, waveform/Mel spectrogram visualization, and a live model card.
-- **Quality & CI** — automated unit/integration tests (`pytest`), linting/formatting (`ruff`), and GitHub Actions workflow.
+- **Multi-Segment Soft Voting (3s windows, single-STFT)** — computes STFT, spectrogram-domain HPSS, MFCC + delta + delta², spectral features, chroma spread, onset strength, and tempo **once per track** and slices frames in NumPy across 3-second segments (**158 key-invariant acoustic features** per segment).
+- **+9.2 Percentage Point Accuracy Jump (Zero Leakage)** — track-level aggregation under **5-fold `StratifiedGroupKFold`** (grouped by `track_id`) lifts OOF accuracy from **77.5% → 86.7%** and Macro-F1 from **0.775 → 0.867**, with **97.0% Top-3 Accuracy**.
+- **Diverse Soft-Voting Ensemble** — blends **RBF-kernel SVC**, **MLP Neural Network**, and **Extra Trees** (`weights=[2, 2, 1]`), outperforming every individual model family.
+- **Automated Dataset Auditing** — SHA-256 + feature-vector deduplication drops 13 exact duplicate tracks and both tracks in conflicting-label pairs (`metal/metal.00058.wav` & `rock/rock.00016.wav`), while cleanly logging corrupt files (`jazz/jazz.00054.wav`).
+- **Dark-Studio Streamlit-Only UI** — custom theme (`.streamlit/config.toml`), hero banner, crisp Model Card, 1-click Quick Demo selector, **Analyze Track** (Probabilities, Segment **Genre Timeline**, **Acoustic Fingerprint Radar** vs. genre average, **Waveform / Mel Spectrogram / HPSS Energy**), **Batch Classifier** (CSV/JSON export), **Model Evaluation** tab, and **Session History**.
 
 ---
 
-## Evaluation Results (GTZAN — Deduplicated, Leakage-Free)
+## Benchmark Results (GTZAN — Deduplicated, Leakage-Free)
 
-Dataset audit (`data/Data/genres_original`):
-- **994** audio files scanned (`blues.00000.wav`–`blues.00005.wav` absent in this copy)
-- **1** corrupt file skipped & logged (`jazz/jazz.00054.wav`)
-- **13** exact duplicate tracks removed (`disco`, `hiphop` ×2, `metal` ×7, `pop` ×2, `reggae`)
-- **2** conflicting-label rows dropped (`metal/metal.00058.wav` & `rock/rock.00016.wav`)
-- **978** clean unique tracks across 10 genres
+| Pipeline | Track OOF Accuracy | Track Macro-F1 | Top-3 Accuracy | Log Loss |
+| :--- | :---: | :---: | :---: | :---: |
+| **`ensemble_soft_vote` (v2 Winner)** | **86.71%** *(+9.20 pts)* | **0.8668** *(+0.092)* | **97.03%** | 0.540 |
+| `svc_rbf` | 85.28% | 0.8529 | 96.93% | **0.483** |
+| `mlp_neural_net` | 85.17% | 0.8515 | 96.73% | 0.508 |
+| `hist_gradient_boosting` | 84.76% | 0.8477 | 96.11% | 0.487 |
+| `extra_trees` | 79.24% | 0.7888 | 95.40% | 0.947 |
+| `random_forest` | 78.83% | 0.7858 | 96.11% | 0.905 |
+| *v1 Baseline (whole-track, 102 features)* | *77.51%* | *0.7749* | *—* | *—* |
 
-### 5-Fold Stratified CV Benchmark
-
-| Model | CV Accuracy (mean ± std) | CV Macro-F1 (mean ± std) |
-| :--- | :---: | :---: |
-| **`svc_rbf` (Selected)** | **77.51% ± 2.31%** | **0.7745 ± 0.0215** |
-| `hist_gradient_boosting` | 75.46% ± 1.83% | 0.7542 ± 0.0162 |
-| `extra_trees` | 75.25% ± 2.45% | 0.7477 ± 0.0246 |
-| `random_forest` | 74.13% ± 1.68% | 0.7408 ± 0.0171 |
-
-Out-of-fold evaluation of the selected **`svc_rbf`** pipeline across all **978** clean tracks: **77.51% accuracy** | **0.7749 Macro-F1** (strongest: `classical` F1 = `0.937`, `metal` F1 = `0.891`, `jazz` F1 = `0.836`; hardest: `rock` F1 = `0.592`, `disco` F1 = `0.673`).
-
-![Model Comparison](reports/model_comparison.png)
-
-![Confusion Matrix](reports/confusion_matrix.png)
+- **Dataset**: **978** unique clean tracks (**9,780** 3-second segments) across 10 genres after removing 1 corrupt file (`jazz.00054.wav`), 13 exact duplicate tracks, and 2 conflicting-label rows (`metal.00058.wav` & `rock.00016.wav`).
+- **Validation**: `StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=42)` grouped by `track_id` so no two segments from the same track ever cross train/validation folds.
+- **Per-Genre Highlights**: `Classical` **100% recall (0.971 F1)**, `Metal` **0.935 F1**, `Jazz` **0.915 F1**, `Blues` **0.868 F1**, `Pop` **0.862 F1**, `Country` **0.856 F1**, `Hiphop` **0.853 F1**, `Reggae` **0.827 F1**, `Disco` **0.806 F1** *(+0.133 vs v1)*, `Rock` **0.776 F1** *(+0.184 vs v1)*.
 
 > Full structured metrics are saved in [`reports/metrics.json`](reports/metrics.json).
 
+![Model Comparison](reports/model_comparison.png)
+
+![Per-Genre F1 Scores](reports/per_class_f1.png)
+
+![Confusion Matrix](reports/confusion_matrix.png)
+
 ---
 
-## App Screenshots
+## Live Studio UI Screenshots
 
-Live captures of the running Streamlit app (`http://localhost:8501`) analyzing `classical.00000.wav`:
+Captured directly from the running Streamlit app (`http://localhost:8501`) analyzing `jazz.00010.wav`:
 
 ### Home Screen & Model Card
 
-![GenreGennie Home Screen](reports/ui_home.png)
+![GenreGennie v2 Home Screen](reports/ui_home.png)
 
 ### Prediction & Probability Distribution
 
-![GenreGennie Prediction and Probabilities](reports/ui_prediction.png)
+![GenreGennie v2 Prediction](reports/ui_prediction.png)
 
-### Waveform & Mel Spectrogram
+### Segment-by-Segment Genre Timeline
 
-![GenreGennie Waveform and Mel Spectrogram](reports/ui_spectrogram.png)
+![GenreGennie v2 Genre Timeline](reports/ui_timeline.png)
 
-### Evaluation Reports View
+### Acoustic Fingerprint Radar vs. Genre Average
 
-![GenreGennie Evaluation Reports](reports/ui_reports.png)
+![GenreGennie v2 Acoustic Fingerprint](reports/ui_radar.png)
+
+### Waveform, Mel Spectrogram & HPSS Energy
+
+![GenreGennie v2 Audio Visuals](reports/ui_spectrogram.png)
+
+### Model Evaluation Dashboard
+
+![GenreGennie v2 Evaluation Dashboard](reports/ui_reports.png)
 
 ---
 
@@ -75,18 +82,19 @@ Live captures of the running Streamlit app (`http://localhost:8501`) analyzing `
 ```text
 GenreGennie/
 ├── .github/workflows/ci.yml      # Ruff lint/format + pytest CI
+├── .streamlit/config.toml        # Dark-studio Streamlit theme & server config
 ├── src/genregennie/
-│   ├── config.py                 # Central paths, audio params, and feature schema
-│   ├── features.py               # Validation, SHA-256 hashing, and 102-feature extraction
-│   ├── dataset.py                # Auditing, deduplication, caching, and CSV loading
-│   ├── train.py                  # Stratified CV benchmarking, plots, and bundle saving
-│   └── predict.py                # Cached bundle loader, inference API, and CLI
+│   ├── config.py                 # Central paths, audio params, v2 158-feature schema
+│   ├── features.py               # Single-STFT frame extraction, HPSS, segment slicing, hashing
+│   ├── dataset.py                # Parallel extraction, track-level deduplication, caching, audit
+│   ├── train.py                  # StratifiedGroupKFold CV, soft-voting ensemble, dark plots
+│   └── predict.py                # Cached v2 bundle loader, segment soft voting, CLI
 ├── tests/                        # Unit & end-to-end pipeline tests
-├── reports/                      # metrics.json, confusion_matrix.png, model_comparison.png
-├── models/                       # Serialized model bundle (gitignored except .gitkeep)
-├── data/                         # Local audio dataset & feature cache (gitignored)
-├── app.py                        # Interactive Streamlit web app
-├── pyproject.toml                # Package metadata, CLI entrypoints, ruff & pytest config
+├── reports/                      # metrics.json, evaluation charts, and live UI screenshots
+├── models/                       # Versioned joblib bundle (gitignored except .gitkeep)
+├── data/                         # Local audio dataset & segment cache (gitignored)
+├── app.py                        # Multi-tab dark-studio Streamlit web app
+├── pyproject.toml                # Package metadata, CLI scripts, ruff & pytest config
 ├── requirements.txt              # Runtime dependencies
 └── requirements-dev.txt          # Development & test dependencies
 ```
@@ -113,43 +121,41 @@ pip install --no-deps -e .
 
 ### 2. Prepare Dataset (GTZAN)
 
-Datasets and trained binaries are intentionally excluded from Git. Download the GTZAN genre collection (e.g., from Kaggle) and place genre subfolders under:
+Datasets and trained model binaries are intentionally excluded from Git. Download the GTZAN genre collection and place genre folders under:
 
 ```text
 data/Data/genres_original/<genre>/<track>.wav
 ```
 
-### 3. Train & Benchmark Models
+### 3. Train & Benchmark v2 Models
 
 ```bash
 genregennie-train --data-dir data/Data/genres_original
 # or:
-python -m genregennie.train --data-dir data/Data/genres_original
+python -m genregennie.train --data-dir data/Data/genres_original --n-jobs 4
 ```
 
-Extracted features are cached in `data/extracted_features.csv` so subsequent experiments run in seconds. Pass `--force-recompute` to re-extract from audio files, or `--features-csv <path>` to benchmark an external precomputed CSV.
+Extracted 3-second segment features are cached in `data/segment_features_v2.csv`. Note: the trained `ensemble_soft_vote` bundle includes full-depth `ExtraTrees` trees (~454 MB uncompressed); pass `--models svc_rbf` for a lightweight (~3 MB) deployment bundle.
 
 ### 4. Predict via CLI
 
 ```bash
 genregennie-predict path/to/song.wav
-# Multiple files or JSON output:
 python -m genregennie.predict --json --top-k 3 song1.wav song2.mp3
 ```
 
 Example output:
 
 ```text
-classical.00000.wav -> CLASSICAL (96.2%) | analyzed 30.0s | top-3: classical (96.2%), jazz (1.2%), blues (0.5%)
+classical.00000.wav -> CLASSICAL (99.4%) | consensus 10/10 | ~96 BPM | analyzed 30.0s | top-3: classical (99.4%), jazz (0.4%), rock (0.0%)
+metal.00000.wav     -> METAL (99.0%)     | consensus 10/10 | ~123 BPM | analyzed 30.0s | top-3: metal (99.0%), hiphop (0.8%), pop (0.1%)
 ```
 
-### 5. Launch the Streamlit Web App
+### 5. Launch the Streamlit Studio App
 
 ```bash
 streamlit run app.py
 ```
-
-Supported formats: `.wav`, `.mp3`, `.flac`, `.ogg` (analyzes the first 30 seconds).
 
 ---
 
@@ -160,12 +166,6 @@ ruff check src tests app.py
 ruff format --check src tests app.py
 pytest
 ```
-
----
-
-## Note on Git History Size
-
-If cloning an older revision that tracked the raw GTZAN audio files, the `.git/` history will still be ~1.2 GB even though `data/` and `models/*.joblib` are now ignored. To shrink the remote repository permanently (destructive history rewrite — coordinate with collaborators first), run `git filter-repo --path GenreGennie/data --path GenreGennie/models --path GenreGennie/__pycache__ --invert-paths` and force-push.
 
 ---
 

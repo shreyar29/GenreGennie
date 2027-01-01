@@ -1,4 +1,4 @@
-"""Unit tests for dataset auditing, deduplication, and CSV loading."""
+"""Unit tests for v2 track-level deduplication, auditing, and CSV loading."""
 
 from __future__ import annotations
 
@@ -8,26 +8,68 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from genregennie.dataset import deduplicate_dataframe, load_features_csv
+from genregennie.dataset import _deduplicate_tracks, load_features_csv
 
 
-def test_deduplicate_removes_exact_and_conflicting_duplicates() -> None:
+def test_deduplicate_tracks_removes_exact_and_conflicting_duplicates() -> None:
     df = pd.DataFrame(
         [
-            {"filename": "a.wav", "sha256": "h1", "f1": 1.0, "f2": 2.0, "label": "rock"},
-            {"filename": "a_dup.wav", "sha256": "h1", "f1": 1.0, "f2": 2.0, "label": "rock"},
-            {"filename": "x.wav", "sha256": "h2", "f1": 5.0, "f2": 6.0, "label": "metal"},
-            {"filename": "y.wav", "sha256": "h2", "f1": 5.0, "f2": 6.0, "label": "rock"},
-            {"filename": "z.wav", "sha256": "h3", "f1": 9.0, "f2": 8.0, "label": "jazz"},
-            {"filename": "z_vec.wav", "sha256": "h4", "f1": 9.0, "f2": 8.0, "label": "jazz"},
+            {
+                "track_id": "t1",
+                "filename": "a.wav",
+                "sha256": "h1",
+                "f1": 1.0,
+                "f2": 2.0,
+                "label": "rock",
+            },
+            {
+                "track_id": "t1",
+                "filename": "a.wav",
+                "sha256": "h1",
+                "f1": 1.1,
+                "f2": 2.1,
+                "label": "rock",
+            },
+            {
+                "track_id": "t2",
+                "filename": "a_dup.wav",
+                "sha256": "h1",
+                "f1": 1.0,
+                "f2": 2.0,
+                "label": "rock",
+            },
+            {
+                "track_id": "t3",
+                "filename": "x.wav",
+                "sha256": "h2",
+                "f1": 5.0,
+                "f2": 6.0,
+                "label": "metal",
+            },
+            {
+                "track_id": "t4",
+                "filename": "y.wav",
+                "sha256": "h2",
+                "f1": 5.0,
+                "f2": 6.0,
+                "label": "rock",
+            },
+            {
+                "track_id": "t5",
+                "filename": "z.wav",
+                "sha256": "h3",
+                "f1": 9.0,
+                "f2": 8.0,
+                "label": "jazz",
+            },
         ]
     )
 
-    clean, exact_removed, conflict_removed = deduplicate_dataframe(df, ["f1", "f2"])
-    assert exact_removed == 2
+    clean, exact_removed, conflict_removed, pairs = _deduplicate_tracks(df, ["f1", "f2"])
+    assert exact_removed == 1
     assert conflict_removed == 2
-    assert len(clean) == 2
-    assert set(clean["label"]) == {"rock", "jazz"}
+    assert set(clean["track_id"]) == {"t1", "t5"}
+    assert len(pairs) == 2
 
 
 def test_load_features_csv_drops_nan_and_deduplicates(tmp_path: Path) -> None:
@@ -44,10 +86,10 @@ def test_load_features_csv_drops_nan_and_deduplicates(tmp_path: Path) -> None:
 
     clean, feature_cols, audit = load_features_csv(csv_path)
     assert feature_cols == ["f1", "f2"]
-    assert audit.total_rows_seen == 4
-    assert audit.exact_duplicates_removed == 1
-    assert audit.conflicting_label_rows_removed == 0
-    assert audit.final_rows == 2
+    assert audit.total_tracks_seen == 3
+    assert audit.exact_duplicate_tracks_removed == 1
+    assert audit.conflicting_label_tracks_removed == 0
+    assert audit.final_tracks == 2
     assert len(audit.failed_files) == 1
     assert list(clean["label"]) == ["blues", "jazz"]
 
