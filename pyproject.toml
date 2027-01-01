@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "genregennie"
+version = "2.0.0"
+description = "End-to-end music genre classification pipeline with rich audio feature extraction, leakage-free evaluation, CLI inference, and a Streamlit web app."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [{ name = "Shreya R" }]
+dependencies = [
+    "librosa>=0.10.2,<2.0",
+    "soundfile>=0.12.1,<1.0",
+    "numpy>=1.26,<3.0",
+    "pandas>=2.1,<3.0",
+    "scikit-learn>=1.5,<2.0",
+    "scipy>=1.11,<2.0",
+    "joblib>=1.3,<2.0",
+    "streamlit>=1.36,<2.0",
+    "matplotlib>=3.8,<4.0",
+    "tqdm>=4.66,<5.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0,<10.0",
+    "ruff>=0.6,<1.0",
+]
+
+[project.scripts]
+genregennie-train = "genregennie.train:main"
+genregennie-predict = "genregennie.predict:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-v"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "B", "UP"]

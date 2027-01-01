@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "trained_at": "2027-01-01T15:09:16.409998+00:00",
+  "feature_set": "genregennie_v1",
+  "n_features": 102,
+  "cv_folds": 5,
+  "random_state": 42,
+  "best_model": "svc_rbf",
+  "oof_accuracy": 0.7750511247443763,
+  "oof_macro_f1": 0.7748572004386203,
+  "benchmark": {
+    "random_forest": {
+      "cv_accuracy_mean": 0.7413029827315543,
+      "cv_accuracy_std": 0.01680031308214253,
+      "cv_f1_macro_mean": 0.7407885655981227,
+      "cv_f1_macro_std": 0.017072169334589576
+    },
+    "extra_trees": {
+      "cv_accuracy_mean": 0.7525327053898483,
+      "cv_accuracy_std": 0.02454371108578923,
+      "cv_f1_macro_mean": 0.7477043866623779,
+      "cv_f1_macro_std": 0.024635877606627568
+    },
+    "svc_rbf": {
+      "cv_accuracy_mean": 0.7750811093668236,
+      "cv_accuracy_std": 0.023074577069031824,
+      "cv_f1_macro_mean": 0.7744645647518245,
+      "cv_f1_macro_std": 0.021486090954314703
+    },
+    "hist_gradient_boosting": {
+      "cv_accuracy_mean": 0.7545839874411303,
+      "cv_accuracy_std": 0.018256019197452802,
+      "cv_f1_macro_mean": 0.754151156390291,
+      "cv_f1_macro_std": 0.016216326957621246
+    }
+  },
+  "classification_report": {
+    "blues": {
+      "precision": 0.7731958762886598,
+      "recall": 0.7978723404255319,
+      "f1-score": 0.7853403141361257,
+      "support": 94.0
+    },
+    "classical": {
+      "precision": 0.9142857142857143,
+      "recall": 0.96,
+      "f1-score": 0.9365853658536586,
+      "support": 100.0
+    },
+    "country": {
+      "precision": 0.7878787878787878,
+      "recall": 0.78,
+      "f1-score": 0.7839195979899497,
+      "support": 100.0
+    },
+    "disco": {
+      "precision": 0.6601941747572816,
+      "recall": 0.6868686868686869,
+      "f1-score": 0.6732673267326733,
+      "support": 99.0
+    },
+    "hiphop": {
+      "precision": 0.7938144329896907,
+      "recall": 0.7857142857142857,
+      "f1-score": 0.7897435897435897,
+      "support": 98.0
+    },
+    "jazz": {
+      "precision": 0.8235294117647058,
+      "recall": 0.8484848484848485,
+      "f1-score": 0.835820895522388,
+      "support": 99.0
+    },
+    "metal": {
+      "precision": 0.8913043478260869,
+      "recall": 0.8913043478260869,
+      "f1-score": 0.8913043478260869,
+      "support": 92.0
+    },
+    "pop": {
+      "precision": 0.7916666666666666,
+      "recall": 0.7755102040816326,
+      "f1-score": 0.7835051546391752,
+      "support": 98.0
+    },
+    "reggae": {
+      "precision": 0.7111111111111111,
+      "recall": 0.6464646464646465,
+      "f1-score": 0.6772486772486772,
+      "support": 99.0
+    },
+    "rock": {
+      "precision": 0.5979381443298969,
+      "recall": 0.5858585858585859,
+      "f1-score": 0.5918367346938775,
+      "support": 99.0
+    },
+    "accuracy": 0.7750511247443763,
+    "macro avg": {
+      "precision": 0.7744918667898602,
+      "recall": 0.7758077945724304,
+      "f1-score": 0.7748572004386203,
+      "support": 978.0
+    },
+    "weighted avg": {
+      "precision": 0.7737817195380816,
+      "recall": 0.7750511247443763,
+      "f1-score": 0.7741207082292756,
+      "support": 978.0
+    }
+  },
+  "classes": [
+    "blues",
+    "classical",
+    "country",
+    "disco",
+    "hiphop",
+    "jazz",
+    "metal",
+    "pop",
+    "reggae",
+    "rock"
+  ],
+  "dataset_audit": {
+    "source": "data\\Data\\genres_original",
+    "total_rows_seen": 993,
+    "failed_files": [
+      {
+        "file": "jazz/jazz.00054.wav",
+        "error": "Failed to decode audio file 'jazz.00054.wav': Error opening 'data\\\\Data\\\\genres_original\\\\jazz\\\\jazz.00054.wav': Format not recognised."
+      }
+    ],
+    "exact_duplicates_removed": 13,
+    "conflicting_label_rows_removed": 2,
+    "final_rows": 978,
+    "class_counts": {
+      "blues": 94,
+      "classical": 100,
+      "country": 100,
+      "disco": 99,
+      "hiphop": 98,
+      "jazz": 99,
+      "metal": 92,
+      "pop": 98,
+      "reggae": 99,
+      "rock": 99
+    }
+  },
+  "versions": {
+    "python": "3.13.14",
+    "numpy": "2.4.4",
+    "pandas": "2.2.3",
+    "scikit-learn": "1.6.1",
+    "joblib": "1.6.0",
+    "librosa": "1.1.0"
+  }
+}
