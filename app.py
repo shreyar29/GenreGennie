@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import sys
 import tempfile
@@ -9,6 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -20,7 +22,6 @@ if str(SRC_DIR) not in sys.path:
 
 from genregennie.config import (  # noqa: E402
     DEFAULT_CONFUSION_MATRIX_PATH,
-    DEFAULT_DATA_DIR,
     DEFAULT_METRICS_PATH,
     DEFAULT_MODEL_COMPARISON_PATH,
     DEFAULT_MODEL_PATH,
@@ -75,61 +76,61 @@ CUSTOM_CSS = f"""
         background: linear-gradient(135deg, #131A2A 0%, #1B2542 55%, #1E1B4B 100%);
         border: 1px solid {BORDER_COLOR};
         border-radius: 16px;
-        padding: 1.5rem 1.8rem;
-        margin-bottom: 1.2rem;
+        padding: 1.4rem 1.8rem;
+        margin-bottom: 1.1rem;
     }}
     .gg-hero h1 {{
         margin: 0;
-        font-size: 2.1rem;
+        font-size: 2.05rem;
         font-weight: 800;
         letter-spacing: -0.02em;
         color: {TEXT_PRIMARY};
     }}
     .gg-hero p {{
-        margin: 0.35rem 0 0.85rem 0;
+        margin: 0.35rem 0 0.8rem 0;
         color: {TEXT_MUTED};
-        font-size: 1rem;
+        font-size: 0.98rem;
     }}
     .gg-pill {{
         display: inline-block;
         background: rgba(99, 102, 241, 0.16);
         border: 1px solid rgba(99, 102, 241, 0.38);
         color: #C7D2FE;
-        font-size: 0.76rem;
+        font-size: 0.75rem;
         font-weight: 600;
-        padding: 0.22rem 0.65rem;
+        padding: 0.2rem 0.65rem;
         border-radius: 999px;
-        margin-right: 0.45rem;
-        margin-bottom: 0.25rem;
+        margin-right: 0.4rem;
+        margin-bottom: 0.2rem;
     }}
     .gg-pred-card {{
         background: linear-gradient(135deg, #131A2A 0%, #18233C 100%);
         border: 1px solid {BORDER_COLOR};
         border-left: 5px solid {ACCENT};
         border-radius: 14px;
-        padding: 1.25rem 1.5rem;
-        margin: 0.8rem 0 1.0rem 0;
+        padding: 1.15rem 1.45rem;
+        margin: 0.75rem 0 0.9rem 0;
     }}
     .gg-pred-label {{
         color: {TEXT_MUTED};
-        font-size: 0.78rem;
+        font-size: 0.76rem;
         text-transform: uppercase;
         letter-spacing: 0.08em;
         font-weight: 600;
     }}
     .gg-pred-genre {{
-        font-size: 2.25rem;
+        font-size: 2.15rem;
         font-weight: 800;
         color: {TEXT_PRIMARY};
         line-height: 1.15;
-        margin: 0.15rem 0 0.4rem 0;
+        margin: 0.15rem 0 0.35rem 0;
     }}
     .gg-meta-row {{
         display: flex;
         flex-wrap: wrap;
         gap: 1.2rem;
         color: {TEXT_MUTED};
-        font-size: 0.88rem;
+        font-size: 0.87rem;
     }}
     .gg-meta-row strong {{
         color: {TEXT_PRIMARY};
@@ -146,7 +147,7 @@ CUSTOM_CSS = f"""
         background: {BG_CARD};
         border: 1px solid {BORDER_COLOR};
         border-radius: 12px;
-        padding: 0.75rem 0.95rem;
+        padding: 0.72rem 0.9rem;
     }}
     .gg-side-grid {{
         display: grid;
@@ -199,6 +200,19 @@ def _style_ax(fig: plt.Figure, ax: plt.Axes) -> None:
     ax.spines["bottom"].set_color(BORDER_COLOR)
 
 
+def _fig_to_png_bytes(fig: plt.Figure, dpi: int = 160) -> bytes:
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=dpi, bbox_inches="tight", facecolor=fig.get_facecolor())
+    plt.close(fig)
+    buf.seek(0)
+    return buf.getvalue()
+
+
+def _show_report_image(path: Path, caption: str) -> None:
+    if path.is_file():
+        st.image(path.read_bytes(), caption=caption, width="stretch")
+
+
 @st.cache_resource(show_spinner=False)
 def get_cached_bundle(model_path: str) -> dict[str, Any]:
     return load_model_bundle(model_path)
@@ -212,26 +226,6 @@ def load_metrics_json(metrics_path: str) -> dict[str, Any] | None:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-@st.cache_data(show_spinner=False)
-def discover_demo_tracks(data_dir_str: str) -> dict[str, Path]:
-    root = Path(data_dir_str)
-    if not root.is_dir():
-        return {}
-    demos: dict[str, Path] = {}
-    for genre_dir in sorted(p for p in root.iterdir() if p.is_dir()):
-        candidates = sorted(
-            p
-            for p in genre_dir.iterdir()
-            if p.is_file()
-            and p.suffix.lower() in SUPPORTED_AUDIO_EXTENSIONS
-            and p.name != "jazz.00054.wav"
-        )
-        if candidates:
-            pick = candidates[min(5, len(candidates) - 1)]
-            demos[f"{genre_dir.name.capitalize()} — {pick.name}"] = pick
-    return demos
-
-
 def _certainty_badge(entropy_norm: float) -> tuple[str, str]:
     if entropy_norm <= 0.30:
         return "High Certainty", "#10B981"
@@ -240,7 +234,7 @@ def _certainty_badge(entropy_norm: float) -> tuple[str, str]:
     return "Blended / Mixed Style", "#EC4899"
 
 
-def render_probability_chart(probabilities: dict[str, float], predicted_genre: str) -> plt.Figure:
+def render_probability_chart(probabilities: dict[str, float], predicted_genre: str) -> bytes:
     ranked = sorted(probabilities.items(), key=lambda item: item[1])
     labels = [name.capitalize() for name, _ in ranked]
     values = [prob * 100.0 for _, prob in ranked]
@@ -249,7 +243,7 @@ def render_probability_chart(probabilities: dict[str, float], predicted_genre: s
         for name, _ in ranked
     ]
 
-    fig, ax = plt.subplots(figsize=(7.6, 4.3))
+    fig, ax = plt.subplots(figsize=(8.0, 4.3))
     _style_ax(fig, ax)
     bars = ax.barh(labels, values, color=colors, edgecolor="none", height=0.68)
     ax.set_xlim(0, 108)
@@ -270,10 +264,10 @@ def render_probability_chart(probabilities: dict[str, float], predicted_genre: s
         )
 
     fig.tight_layout()
-    return fig
+    return _fig_to_png_bytes(fig)
 
 
-def render_timeline_chart(result: PredictionResult) -> plt.Figure:
+def render_timeline_chart(result: PredictionResult) -> bytes:
     top_genres = [
         genre
         for genre, _ in sorted(result.probabilities.items(), key=lambda x: x[1], reverse=True)[:5]
@@ -285,7 +279,7 @@ def render_timeline_chart(result: PredictionResult) -> plt.Figure:
     ]
     colors = [GENRE_COLORS.get(g, ACCENT) for g in top_genres]
 
-    fig, ax = plt.subplots(figsize=(8.2, 3.8))
+    fig, ax = plt.subplots(figsize=(8.4, 3.8))
     _style_ax(fig, ax)
     if len(x_centers) == 1:
         bottom = 0.0
@@ -314,14 +308,14 @@ def render_timeline_chart(result: PredictionResult) -> plt.Figure:
         fontsize=8.8,
     )
     fig.tight_layout()
-    return fig
+    return _fig_to_png_bytes(fig)
 
 
 def render_acoustic_radar(
     audio_summary: dict[str, float],
     predicted_genre: str,
     genre_profiles: dict[str, Any],
-) -> plt.Figure | None:
+) -> bytes | None:
     traits = genre_profiles.get("traits", [])
     bounds = genre_profiles.get("bounds", {})
     genre_avg = genre_profiles.get("genres", {}).get(predicted_genre, {})
@@ -351,12 +345,12 @@ def render_acoustic_radar(
     track_vals += track_vals[:1]
     ref_vals += ref_vals[:1]
 
-    fig, ax = plt.subplots(figsize=(5.0, 4.1), subplot_kw={"polar": True})
+    fig, ax = plt.subplots(figsize=(5.1, 4.2), subplot_kw={"polar": True})
     fig.patch.set_facecolor(BG_CARD)
     ax.set_facecolor("#0F1523")
     ax.set_theta_offset(np.pi / 2)
     ax.set_theta_direction(-1)
-    ax.set_thetagrids(np.degrees(angles[:-1]), labels, color=TEXT_PRIMARY, fontsize=9)
+    ax.set_thetagrids(np.degrees(angles[:-1]), labels, color=TEXT_PRIMARY, fontsize=8.8)
     ax.set_ylim(0, 1.05)
     ax.set_yticks([0.25, 0.5, 0.75, 1.0])
     ax.set_yticklabels(["25%", "50%", "75%", "100%"], color=TEXT_MUTED, fontsize=7)
@@ -376,7 +370,10 @@ def render_acoustic_radar(
     ax.plot(angles, track_vals, color=ACCENT_CYAN, linewidth=2.3, label="This Track")
     ax.fill(angles, track_vals, color=ACCENT_CYAN, alpha=0.22)
     ax.set_title(
-        "Acoustic Fingerprint vs. Genre Average", color=TEXT_PRIMARY, fontweight="bold", pad=18
+        "Acoustic Fingerprint vs. Genre Average",
+        color=TEXT_PRIMARY,
+        fontweight="bold",
+        pad=16,
     )
     ax.legend(
         loc="upper center",
@@ -384,17 +381,17 @@ def render_acoustic_radar(
         ncol=2,
         frameon=False,
         labelcolor=TEXT_PRIMARY,
-        fontsize=9,
+        fontsize=8.8,
     )
     fig.tight_layout()
-    return fig
+    return _fig_to_png_bytes(fig)
 
 
-def render_audio_visuals(y: np.ndarray, sr: int) -> plt.Figure:
+def render_audio_visuals(y: np.ndarray, sr: int) -> bytes:
     import librosa  # type: ignore[import-untyped]
     import librosa.display  # type: ignore[import-untyped]
 
-    fig, (ax_wave, ax_spec, ax_hpss) = plt.subplots(3, 1, figsize=(8.8, 7.2))
+    fig, (ax_wave, ax_spec, ax_hpss) = plt.subplots(3, 1, figsize=(8.8, 6.8))
     times = np.linspace(0, len(y) / float(sr), num=len(y))
 
     _style_ax(fig, ax_wave)
@@ -434,7 +431,144 @@ def render_audio_visuals(y: np.ndarray, sr: int) -> plt.Figure:
     ax_hpss.legend(loc="upper right", frameon=False, labelcolor=TEXT_PRIMARY, fontsize=8.5)
 
     fig.tight_layout()
-    return fig
+    return _fig_to_png_bytes(fig)
+
+
+def render_summary_card_png(result: PredictionResult) -> bytes:
+    """Create a polished shareable dark-studio PNG summary card for everyday users."""
+    genre_color = GENRE_COLORS.get(result.genre, ACCENT)
+    cert_label, cert_color = _certainty_badge(result.entropy_normalized)
+    bpm = result.audio_summary.get("tempo_bpm", 0.0)
+    perc_pct = result.audio_summary.get("percussive_ratio_mean", 0.0) * 100.0
+    brightness = result.audio_summary.get("spectral_centroid_mean", 0.0)
+
+    fig = plt.figure(figsize=(8.0, 4.4), facecolor=BG_MAIN)
+    ax = fig.add_axes([0, 0, 1, 1], facecolor=BG_MAIN)
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 55)
+    ax.axis("off")
+
+    # Outer card & colored left accent stripe
+    card = mpatches.FancyBboxPatch(
+        (2.5, 2.5),
+        95,
+        50,
+        boxstyle="round,pad=0.6,rounding_size=2.2",
+        linewidth=1.2,
+        edgecolor=BORDER_COLOR,
+        facecolor=BG_CARD,
+    )
+    ax.add_patch(card)
+    stripe = mpatches.FancyBboxPatch(
+        (2.5, 2.5),
+        1.4,
+        50,
+        boxstyle="round,pad=0.0,rounding_size=0.7",
+        linewidth=0,
+        facecolor=genre_color,
+    )
+    ax.add_patch(stripe)
+
+    # Header
+    ax.text(
+        7.0,
+        47.5,
+        "GENREGENNIE  ·  AUDIO GENRE REPORT",
+        color=TEXT_MUTED,
+        fontsize=9,
+        fontweight="bold",
+    )
+    ax.text(94.0, 47.5, cert_label, color=cert_color, fontsize=8.8, fontweight="bold", ha="right")
+    ax.text(7.0, 42.8, f"Track: {result.file[:52]}", color="#CBD5E1", fontsize=10)
+
+    # Hero predicted genre
+    ax.text(7.0, 32.0, result.genre.upper(), color=TEXT_PRIMARY, fontsize=34, fontweight="bold")
+    ax.text(
+        7.0,
+        25.5,
+        f"{result.confidence:.1%} confidence",
+        color=genre_color,
+        fontsize=15,
+        fontweight="bold",
+    )
+
+    # Left-side quick facts
+    facts = [
+        ("CONSENSUS", f"{result.segment_consensus} segments"),
+        ("TEMPO", f"~{bpm:.0f} BPM"),
+        ("PERCUSSIVE", f"{perc_pct:.0f}%"),
+        ("BRIGHTNESS", f"{brightness:,.0f} Hz"),
+    ]
+    for i, (lbl, val) in enumerate(facts):
+        col = i % 2
+        row = i // 2
+        x = 7.0 + col * 22.0
+        y = 19.8 - row * 7.8
+        ax.text(x, y, lbl, color=TEXT_MUTED, fontsize=7.5, fontweight="bold")
+        ax.text(x, y - 3.0, val, color=TEXT_PRIMARY, fontsize=11, fontweight="bold")
+
+    # Right-side top-5 probability bars
+    ax.text(55.5, 37.5, "TOP 5 PREDICTIONS", color=TEXT_MUTED, fontsize=8, fontweight="bold")
+    top5 = sorted(result.probabilities.items(), key=lambda item: item[1], reverse=True)[:5]
+    for idx, (g_name, prob) in enumerate(top5):
+        y = 32.0 - idx * 5.6
+        bar_bg = mpatches.Rectangle(
+            (55.5, y - 1.2), 34.0, 2.6, facecolor="#1F2937", edgecolor="none"
+        )
+        ax.add_patch(bar_bg)
+        bar_fg = mpatches.Rectangle(
+            (55.5, y - 1.2),
+            max(0.4, 34.0 * prob),
+            2.6,
+            facecolor=GENRE_COLORS.get(g_name, ACCENT) if idx == 0 else "#475569",
+            edgecolor="none",
+        )
+        ax.add_patch(bar_fg)
+        ax.text(
+            55.5,
+            y + 2.0,
+            g_name.capitalize(),
+            color=TEXT_PRIMARY,
+            fontsize=8.8,
+            fontweight="bold" if idx == 0 else "normal",
+        )
+        ax.text(
+            90.5,
+            y + 0.1,
+            f"{prob:.1%}",
+            color=TEXT_PRIMARY if idx == 0 else TEXT_MUTED,
+            fontsize=8.8,
+            va="center",
+            fontweight="bold" if idx == 0 else "normal",
+        )
+
+    # Footer
+    ax.text(
+        7.0,
+        4.6,
+        f"Model: {result.model_name}  ·  Window: {result.duration_analyzed_sec:.1f}s (3s segments)",
+        color=TEXT_MUTED,
+        fontsize=7.6,
+    )
+    ax.text(94.0, 4.6, "genregennie", color=ACCENT, fontsize=8.2, fontweight="bold", ha="right")
+
+    return _fig_to_png_bytes(fig, dpi=180)
+
+
+def _segments_to_dataframe(result: PredictionResult) -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {
+                "Segment": s.segment_idx + 1,
+                "Start (s)": s.start_sec,
+                "End (s)": s.end_sec,
+                "Window (s)": f"{s.start_sec:.1f} – {s.end_sec:.1f}",
+                "Top Genre": s.genre.capitalize(),
+                "Confidence": round(s.confidence * 100.0, 1),
+            }
+            for s in result.segments
+        ]
+    )
 
 
 def _append_history(result: PredictionResult, source: str) -> None:
@@ -488,8 +622,7 @@ def _analyze_bytes(
 def render_sidebar(
     bundle: dict[str, Any] | None,
     metrics_json: dict[str, Any] | None,
-    demo_tracks: dict[str, Path],
-) -> tuple[float, int, str]:
+) -> tuple[float, int]:
     with st.sidebar:
         st.markdown("## 🎧 GenreGennie")
         st.caption("Audio Genre Intelligence Studio · v2")
@@ -567,27 +700,16 @@ def render_sidebar(
         )
         top_k = int(st.slider("Top-K predictions shown", min_value=2, max_value=5, value=3))
 
-        demo_choice = "None (upload a file)"
-        if demo_tracks:
-            st.divider()
-            st.markdown("### Quick Demo")
-            demo_choice = st.selectbox(
-                "Try a sample GTZAN track",
-                options=["None (upload a file)", *demo_tracks.keys()],
-            )
-
         st.divider()
         st.caption("Formats: WAV, MP3, FLAC, OGG · Max 200 MB")
 
-    return max_duration, top_k, demo_choice
+    return max_duration, top_k
 
 
 def render_single_analyzer(
     bundle: dict[str, Any],
     max_duration: float,
     top_k: int,
-    demo_tracks: dict[str, Path],
-    demo_choice: str,
 ) -> None:
     uploaded = st.file_uploader(
         "Drop an audio track here to analyze (first 12–60 seconds)",
@@ -595,36 +717,23 @@ def render_single_analyzer(
         key="single_uploader",
     )
 
-    audio_bytes: bytes | None = None
-    filename: str | None = None
-    source_label = "Upload"
-
-    if uploaded is not None:
-        audio_bytes = uploaded.getvalue()
-        filename = uploaded.name
-    elif demo_choice in demo_tracks:
-        demo_path = demo_tracks[demo_choice]
-        if demo_path.is_file():
-            audio_bytes = demo_path.read_bytes()
-            filename = demo_path.name
-            source_label = "Demo"
-
-    if not audio_bytes or not filename:
+    if uploaded is None:
         st.markdown(
             f"""
             <div class="gg-note-card">
                 <strong style="color:{TEXT_PRIMARY};">Ready to listen.</strong>
                 Upload a <code>.wav</code>, <code>.mp3</code>, <code>.flac</code>, or
-                <code>.ogg</code> file above — or pick a sample track from the
-                <strong>Quick Demo</strong> menu in the sidebar — to generate soft-voted
-                predictions, a segment-by-segment genre timeline, an acoustic fingerprint
-                radar chart, and harmonic/percussive audio visuals.
+                <code>.ogg</code> file above to get soft-voted genre predictions, a
+                segment-by-segment timeline, an acoustic fingerprint radar chart, and
+                harmonic/percussive audio visuals.
             </div>
             """,
             unsafe_allow_html=True,
         )
         return
 
+    audio_bytes = uploaded.getvalue()
+    filename = uploaded.name
     st.audio(audio_bytes)
     cache_key = f"{filename}:{len(audio_bytes)}:{max_duration}:{top_k}"
 
@@ -635,7 +744,8 @@ def render_single_analyzer(
             st.session_state["last_key"] = cache_key
             st.session_state["last_result"] = result
             st.session_state["last_audio"] = (y, sr)
-            _append_history(result, source=source_label)
+            st.session_state.pop("last_audio_visuals_png", None)
+            _append_history(result, source="Upload")
         else:
             result = st.session_state["last_result"]
             y, sr = st.session_state["last_audio"]
@@ -688,48 +798,42 @@ def render_single_analyzer(
             st.metric(genre.capitalize(), f"{prob:.1%}")
             st.progress(min(max(prob, 0.0), 1.0))
 
-    sub_probs, sub_timeline, sub_radar, sub_audio = st.tabs(
-        ["📊 Probabilities", "⏱️ Genre Timeline", "🎛️ Acoustic Fingerprint", "🌊 Audio Visuals"]
+    # Active-only selector renders the chosen visual directly in the visible DOM
+    # (avoids hidden-tab zero-height image glitches and cuts render cost).
+    view = st.segmented_control(
+        "Result View",
+        options=[
+            "📊 Probabilities",
+            "⏱️ Genre Timeline",
+            "🎛️ Acoustic Fingerprint",
+            "🌊 Audio Visuals",
+        ],
+        default="📊 Probabilities",
+        label_visibility="collapsed",
+        key="result_view",
     )
 
-    with sub_probs:
-        fig_prob = render_probability_chart(result.probabilities, result.genre)
-        st.pyplot(fig_prob)
-        plt.close(fig_prob)
-
-    with sub_timeline:
-        fig_time = render_timeline_chart(result)
-        st.pyplot(fig_time)
-        plt.close(fig_time)
-        seg_df = pd.DataFrame(
-            [
-                {
-                    "Segment": s.segment_idx + 1,
-                    "Window (s)": f"{s.start_sec:.1f} – {s.end_sec:.1f}",
-                    "Top Genre": s.genre.capitalize(),
-                    "Confidence": round(s.confidence * 100.0, 1),
-                }
-                for s in result.segments
-            ]
-        )
+    if view == "⏱️ Genre Timeline":
+        st.image(render_timeline_chart(result), width="stretch")
+        seg_df = _segments_to_dataframe(result)[
+            ["Segment", "Window (s)", "Top Genre", "Confidence"]
+        ]
         st.dataframe(
             seg_df,
             hide_index=True,
-            use_container_width=True,
+            width="stretch",
             column_config={
                 "Confidence": st.column_config.ProgressColumn(
                     "Confidence (%)", min_value=0, max_value=100, format="%.1f%%"
                 )
             },
         )
-
-    with sub_radar:
+    elif view == "🎛️ Acoustic Fingerprint":
         genre_profiles = bundle.get("genre_profiles", {})
-        fig_radar = render_acoustic_radar(result.audio_summary, result.genre, genre_profiles)
+        radar_png = render_acoustic_radar(result.audio_summary, result.genre, genre_profiles)
         col_r1, col_r2 = st.columns([1.25, 1.0])
-        if fig_radar is not None:
-            col_r1.pyplot(fig_radar)
-            plt.close(fig_radar)
+        if radar_png is not None:
+            col_r1.image(radar_png, width="stretch")
         else:
             col_r1.info("Reference genre profiles unavailable for this model bundle.")
         with col_r2:
@@ -740,26 +844,46 @@ def render_single_analyzer(
                 f"{result.audio_summary.get('spectral_centroid_mean', 0.0):,.0f} Hz",
             )
             st.metric("Percussive Ratio", f"{perc_pct:.1f}%")
-            st.metric(
-                "RMS Loudness",
-                f"{result.audio_summary.get('rms_mean', 0.0):.4f}",
-            )
-            st.metric(
-                "Zero-Crossing Rate",
-                f"{result.audio_summary.get('zcr_mean', 0.0):.4f}",
-            )
+            st.metric("RMS Loudness", f"{result.audio_summary.get('rms_mean', 0.0):.4f}")
+            st.metric("Zero-Crossing Rate", f"{result.audio_summary.get('zcr_mean', 0.0):.4f}")
+    elif view == "🌊 Audio Visuals":
+        if "last_audio_visuals_png" not in st.session_state:
+            with st.spinner("Rendering waveform, Mel spectrogram & HPSS energy..."):
+                st.session_state["last_audio_visuals_png"] = render_audio_visuals(y, sr)
+        st.image(st.session_state["last_audio_visuals_png"], width="stretch")
+    else:
+        st.image(render_probability_chart(result.probabilities, result.genre), width="stretch")
 
-    with sub_audio:
-        fig_audio = render_audio_visuals(y, sr)
-        st.pyplot(fig_audio)
-        plt.close(fig_audio)
-
-    st.download_button(
-        label="⬇️ Download Full Prediction (JSON)",
-        data=json.dumps(result.to_dict(include_segments=True), indent=2),
-        file_name=f"{Path(filename).stem}_genregennie.json",
-        mime="application/json",
-    )
+    # Clean Export section serving both everyday listeners and developers
+    with st.expander("📤 Export Results (Share Card, CSV & Developer JSON)", expanded=False):
+        stem = Path(filename).stem
+        seg_csv = _segments_to_dataframe(result).to_csv(index=False)
+        card_png = render_summary_card_png(result)
+        e1, e2, e3 = st.columns(3)
+        e1.download_button(
+            label="🖼️ Shareable Card (PNG)",
+            data=card_png,
+            file_name=f"{stem}_genregennie_card.png",
+            mime="image/png",
+            width="stretch",
+            help="Visual summary card ready for sharing or portfolios.",
+        )
+        e2.download_button(
+            label="📄 Segment Table (CSV)",
+            data=seg_csv,
+            file_name=f"{stem}_segments.csv",
+            mime="text/csv",
+            width="stretch",
+            help="Spreadsheet-friendly breakdown of each 3-second segment.",
+        )
+        e3.download_button(
+            label="💻 Full Output (JSON)",
+            data=json.dumps(result.to_dict(include_segments=True), indent=2),
+            file_name=f"{stem}_genregennie.json",
+            mime="application/json",
+            width="stretch",
+            help="Structured JSON with all 10 probabilities, segments & acoustic traits.",
+        )
 
 
 def render_batch_tab(bundle: dict[str, Any], max_duration: float, top_k: int) -> None:
@@ -812,8 +936,7 @@ def render_batch_tab(bundle: dict[str, Any], max_duration: float, top_k: int) ->
             )
 
         progress.empty()
-        df = pd.DataFrame(rows)
-        st.session_state["batch_df"] = df
+        st.session_state["batch_df"] = pd.DataFrame(rows)
         st.session_state["batch_json"] = raw_json
 
     if "batch_df" in st.session_state:
@@ -821,7 +944,7 @@ def render_batch_tab(bundle: dict[str, Any], max_duration: float, top_k: int) ->
         st.dataframe(
             df,
             hide_index=True,
-            use_container_width=True,
+            width="stretch",
             column_config={
                 "Confidence": st.column_config.ProgressColumn(
                     "Confidence (%)", min_value=0, max_value=100, format="%.1f%%"
@@ -838,21 +961,22 @@ def render_batch_tab(bundle: dict[str, Any], max_duration: float, top_k: int) ->
             ax.set_ylabel("Tracks")
             ax.set_title("Batch Predicted Genre Distribution", fontweight="bold")
             fig.tight_layout()
-            st.pyplot(fig)
-            plt.close(fig)
+            st.image(_fig_to_png_bytes(fig), width="stretch")
 
         d1, d2 = st.columns(2)
         d1.download_button(
-            "⬇️ Download CSV",
+            "📄 Download Results (CSV)",
             data=df.to_csv(index=False),
             file_name="genregennie_batch_results.csv",
             mime="text/csv",
+            width="stretch",
         )
         d2.download_button(
-            "⬇️ Download JSON",
+            "💻 Download Results (JSON)",
             data=json.dumps(st.session_state.get("batch_json", []), indent=2),
             file_name="genregennie_batch_results.json",
             mime="application/json",
+            width="stretch",
         )
 
 
@@ -881,18 +1005,14 @@ def render_evaluation_tab(metrics: dict[str, Any] | None) -> None:
     )
 
     c1, c2 = st.columns(2)
-    if DEFAULT_MODEL_COMPARISON_PATH.is_file():
-        c1.image(
-            str(DEFAULT_MODEL_COMPARISON_PATH), caption="Model Benchmark (Track-Level Macro-F1)"
-        )
-    if DEFAULT_PER_CLASS_F1_PATH.is_file():
-        c2.image(str(DEFAULT_PER_CLASS_F1_PATH), caption="Per-Genre F1 Scores")
+    with c1:
+        _show_report_image(DEFAULT_MODEL_COMPARISON_PATH, "Model Benchmark (Track-Level Macro-F1)")
+    with c2:
+        _show_report_image(DEFAULT_PER_CLASS_F1_PATH, "Per-Genre F1 Scores")
 
-    if DEFAULT_CONFUSION_MATRIX_PATH.is_file():
-        st.image(
-            str(DEFAULT_CONFUSION_MATRIX_PATH),
-            caption="Row-Normalized Confusion Matrix (Out-of-Fold)",
-        )
+    _show_report_image(
+        DEFAULT_CONFUSION_MATRIX_PATH, "Row-Normalized Confusion Matrix (Out-of-Fold)"
+    )
 
     report = metrics.get("classification_report", {})
     classes = metrics.get("classes", [])
@@ -912,7 +1032,7 @@ def render_evaluation_tab(metrics: dict[str, Any] | None) -> None:
         st.dataframe(
             pd.DataFrame(rows),
             hide_index=True,
-            use_container_width=True,
+            width="stretch",
             column_config={
                 "F1-Score": st.column_config.ProgressColumn(
                     "F1-Score", min_value=0.0, max_value=1.0, format="%.3f"
@@ -933,7 +1053,9 @@ def render_evaluation_tab(metrics: dict[str, Any] | None) -> None:
         if audit.get("duplicate_pairs"):
             st.markdown("**Detected Duplicate & Conflicting Pairs:**")
             st.dataframe(
-                pd.DataFrame(audit["duplicate_pairs"]), hide_index=True, use_container_width=True
+                pd.DataFrame(audit["duplicate_pairs"]),
+                hide_index=True,
+                width="stretch",
             )
 
     st.markdown(
@@ -972,7 +1094,7 @@ def render_history_tab() -> None:
     st.dataframe(
         df,
         hide_index=True,
-        use_container_width=True,
+        width="stretch",
         column_config={
             "confidence": st.column_config.ProgressColumn(
                 "Confidence (%)", min_value=0, max_value=100, format="%.1f%%"
@@ -981,7 +1103,7 @@ def render_history_tab() -> None:
     )
     c1, c2 = st.columns([1, 4])
     c1.download_button(
-        "⬇️ Export History CSV",
+        "📄 Export History (CSV)",
         data=df.to_csv(index=False),
         file_name="genregennie_session_history.csv",
         mime="text/csv",
@@ -996,7 +1118,6 @@ def main() -> None:
 
     bundle: dict[str, Any] | None = None
     metrics_json = load_metrics_json(str(DEFAULT_METRICS_PATH))
-    demo_tracks = discover_demo_tracks(str(DEFAULT_DATA_DIR))
 
     try:
         bundle = get_cached_bundle(str(DEFAULT_MODEL_PATH))
@@ -1004,7 +1125,7 @@ def main() -> None:
         st.error(f"Model unavailable: {exc}")
         st.info("Train the v2 model locally with: `python -m genregennie.train`")
 
-    max_duration, top_k, demo_choice = render_sidebar(bundle, metrics_json, demo_tracks)
+    max_duration, top_k = render_sidebar(bundle, metrics_json)
 
     st.markdown(
         """
@@ -1021,20 +1142,31 @@ def main() -> None:
         unsafe_allow_html=True,
     )
 
-    tab_single, tab_batch, tab_eval, tab_history = st.tabs(
-        ["🎧 Analyze Track", "📦 Batch Classifier", "📈 Model Evaluation", "🕘 Session History"]
+    # Top-level segmented navigation mounts only the active page so charts
+    # and evaluation images always render immediately with zero hidden-tab lag.
+    page = st.segmented_control(
+        "Navigation",
+        options=[
+            "🎧 Analyze Track",
+            "📦 Batch Classifier",
+            "📈 Model Evaluation",
+            "🕘 Session History",
+        ],
+        default="🎧 Analyze Track",
+        label_visibility="collapsed",
+        key="main_nav",
     )
 
-    with tab_single:
-        if bundle is not None:
-            render_single_analyzer(bundle, max_duration, top_k, demo_tracks, demo_choice)
-    with tab_batch:
+    if page == "📦 Batch Classifier":
         if bundle is not None:
             render_batch_tab(bundle, max_duration, top_k)
-    with tab_eval:
+    elif page == "📈 Model Evaluation":
         render_evaluation_tab(metrics_json)
-    with tab_history:
+    elif page == "🕘 Session History":
         render_history_tab()
+    else:
+        if bundle is not None:
+            render_single_analyzer(bundle, max_duration, top_k)
 
 
 if __name__ == "__main__":

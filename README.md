@@ -17,7 +17,7 @@
 - **+9.2 Percentage Point Accuracy Jump (Zero Leakage)** — track-level aggregation under **5-fold `StratifiedGroupKFold`** (grouped by `track_id`) lifts OOF accuracy from **77.5% → 86.7%** and Macro-F1 from **0.775 → 0.867**, with **97.0% Top-3 Accuracy**.
 - **Diverse Soft-Voting Ensemble** — blends **RBF-kernel SVC**, **MLP Neural Network**, and **Extra Trees** (`weights=[2, 2, 1]`), outperforming every individual model family.
 - **Automated Dataset Auditing** — SHA-256 + feature-vector deduplication drops 13 exact duplicate tracks and both tracks in conflicting-label pairs (`metal/metal.00058.wav` & `rock/rock.00016.wav`), while cleanly logging corrupt files (`jazz/jazz.00054.wav`).
-- **Dark-Studio Streamlit-Only UI** — custom theme (`.streamlit/config.toml`), hero banner, crisp Model Card, 1-click Quick Demo selector, **Analyze Track** (Probabilities, Segment **Genre Timeline**, **Acoustic Fingerprint Radar** vs. genre average, **Waveform / Mel Spectrogram / HPSS Energy**), **Batch Classifier** (CSV/JSON export), **Model Evaluation** tab, and **Session History**.
+- **Dark-Studio Streamlit-Only UI** — custom theme (`.streamlit/config.toml`), hero banner, crisp Model Card, active-view `st.segmented_control` navigation (instant, reliable rendering across all views), **Analyze Track** (Probabilities, Segment **Genre Timeline**, **Acoustic Fingerprint Radar** vs. genre average, **Waveform / Mel Spectrogram / HPSS Energy**), **Export Results** (Shareable PNG Card, Segment CSV & Developer JSON), **Batch Classifier**, **Model Evaluation** dashboard, and **Session History**.
 
 ---
 
@@ -74,6 +74,10 @@ Captured directly from the running Streamlit app (`http://localhost:8501`) analy
 ### Model Evaluation Dashboard
 
 ![GenreGennie v2 Evaluation Dashboard](reports/ui_reports.png)
+
+### Shareable Summary Card (Exported PNG)
+
+![GenreGennie v2 Shareable Summary Card](reports/sample_share_card.png)
 
 ---
 
