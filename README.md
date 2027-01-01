@@ -48,17 +48,25 @@ Out-of-fold evaluation of the selected **`svc_rbf`** pipeline across all **978**
 
 ---
 
-## App Previews (Sample Prediction: `classical.00000.wav`)
+## App Screenshots
 
-Rendered directly by the Streamlit app's visualization helpers on `classical.00000.wav` (predicted **CLASSICAL — 96.2% confidence**, analyzed 30.0s):
+Live captures of the running Streamlit app (`http://localhost:8501`) analyzing `classical.00000.wav`:
 
-### Probability Distribution
+### Home Screen & Model Card
 
-![Sample Genre Probability Distribution](reports/sample_probabilities.png)
+![GenreGennie Home Screen](reports/ui_home.png)
+
+### Prediction & Probability Distribution
+
+![GenreGennie Prediction and Probabilities](reports/ui_prediction.png)
 
 ### Waveform & Mel Spectrogram
 
-![Sample Waveform and Mel Spectrogram](reports/sample_waveform_spectrogram.png)
+![GenreGennie Waveform and Mel Spectrogram](reports/ui_spectrogram.png)
+
+### Evaluation Reports View
+
+![GenreGennie Evaluation Reports](reports/ui_reports.png)
 
 ---
 
